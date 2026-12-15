@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Jonathan's World" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#FFF9EE" />
+  <title>Jonathan's World — Animals &amp; Home</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Rubik:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Compact Top Bar (Parent & Mode Controls) -->
+    <header class="top-bar">
+      <div class="brand-badge">
+        <span class="brand-star" aria-hidden="true">🌟</span>
+        <h1 id="appTitle" class="brand-title">Jonathan's World</h1>
+      </div>
+
+      <div class="controls-group">
+        <!-- Mode Toggle: Explore vs Gentle Find-It -->
+        <div class="pill-switch parent-ctrl" role="group" aria-label="Play Mode">
+          <button id="btnExplore" class="pill-btn active" type="button">
+            <span aria-hidden="true">✨</span>
+            <span id="lblExplore">Explore</span>
+          </button>
+          <button id="btnFind" class="pill-btn" type="button">
+            <span aria-hidden="true">🔍</span>
+            <span id="lblFind">Find It!</span>
+          </button>
+        </div>
+
+        <!-- Bilingual Switch: English / Hebrew -->
+        <div class="pill-switch lang-switch parent-ctrl" role="group" aria-label="Language">
+          <button id="btnLangEn" class="pill-btn active" type="button">EN</button>
+          <button id="btnLangHe" class="pill-btn" type="button">עב</button>
+        </div>
+
+        <!-- Mute / Unmute -->
+        <button id="btnMute" class="icon-circle-btn parent-ctrl" type="button" aria-label="Toggle Sound" title="Toggle Sound">
+          🔊
+        </button>
+
+        <!-- Parent Toddler Lock (ON by default! Hold 2s to unlock, tap 1x to re-lock) -->
+        <button id="btnLock" class="lock-pill-btn is-locked" type="button" aria-label="Child Lock">
+          <svg class="lock-ring-svg" viewBox="0 0 36 36" aria-hidden="true">
+            <circle class="lock-ring-bg" cx="18" cy="18" r="15.5" />
+            <circle id="lockRingProgress" class="lock-ring-fg" cx="18" cy="18" r="15.5" />
+          </svg>
+          <span id="lockIcon" class="lock-icon" aria-hidden="true">🔒</span>
+          <span id="lblLock" class="lock-label">Hold 2s</span>
+        </button>
+
+        <!-- Clean Parent Exit Button (only visible when unlocked inside native Mac app) -->
+        <button id="btnQuitApp" class="quit-pill-btn hidden" type="button" aria-label="Exit App">
+          ✕ <span id="lblQuit">Exit</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Subtle Parent Lock Tooltip -->
+    <div id="lockNotice" class="lock-notice hidden" role="status" aria-live="polite">
+      🔒 Hold lock button for 2 seconds to unlock
+    </div>
+
+    <!-- Main Interactive Storybook Stage -->
+    <main class="stage-wrapper">
+      <div id="stageCard" class="stage-card">
+        <!-- Find-It Prompt Banner (shown in Find It mode) -->
+        <div id="promptBanner" class="prompt-banner hidden" role="status" aria-live="polite">
+          <button id="btnReplayPrompt" class="prompt-replay-btn" type="button" aria-label="Repeat question">
+            🔊
+          </button>
+          <span id="promptText" class="prompt-text">Jonathan, where is the Dog?</span>
+          <span id="promptHintEmoji" class="prompt-hint-emoji hidden" aria-hidden="true">🐶</span>
+        </div>
+
+        <!-- Interactive SVG Scene Container -->
+        <div id="sceneContainer" class="scene-container"></div>
+
+        <!-- Particle Layer for Tap Sparkles & Confetti -->
+        <div id="fxLayer" class="fx-layer" aria-hidden="true"></div>
+
+        <!-- Floating Spoken Word Card -->
+        <button id="wordToast" class="word-toast hidden" type="button" aria-live="polite">
+          <span id="toastEmoji" class="toast-emoji" aria-hidden="true">🐶</span>
+          <span class="toast-text-wrap">
+            <span id="toastWord" class="toast-word">Dog</span>
+            <span id="toastSound" class="toast-sound">Woof woof!</span>
+          </span>
+          <span class="toast-speaker" aria-hidden="true">🔊</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- Bottom Big Toddler-Friendly World Tabs -->
+    <nav id="sceneNav" class="scene-nav" aria-label="Choose a World"></nav>
+  </div>
+
+  <script defer src="./js/audio.js"></script>
+  <script defer src="./js/scenes.js"></script>
+  <script defer src="./js/illustrations.js"></script>
+  <script defer src="./js/app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

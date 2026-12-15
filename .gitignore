@@ -1,0 +1,4 @@
+dist/
+macos/
+build-mac-app.sh
+.DS_Store
