@@ -649,11 +649,99 @@ html[dir="rtl"] .lock-icon {
   }
 }
 
+/* ================= CLOSET SUB-ITEMS & DISHWASHER WASH FX ================= */
+.closet-subitem {
+  cursor: pointer;
+}
+
+.closet-subitem .subitem-visual {
+  transform-box: fill-box;
+  transform-origin: center center;
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.16s ease;
+}
+
+@media (hover: hover) {
+  .closet-subitem:hover .subitem-visual {
+    transform: scale(1.14);
+    filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.18));
+  }
+}
+
+.closet-subitem.subitem-pop .subitem-visual {
+  animation: subItemBounce 0.58s cubic-bezier(0.28, 0.84, 0.42, 1);
+}
+
+@keyframes subItemBounce {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.26) translateY(-10px) rotate(-6deg); }
+  68% { transform: scale(0.95) rotate(5deg); }
+  100% { transform: scale(1); }
+}
+
+.item-action-btn {
+  cursor: pointer;
+  transition: filter 0.14s ease;
+}
+
+@media (hover: hover) {
+  .item-action-btn:hover {
+    filter: brightness(1.08) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.22));
+  }
+}
+
+.dw-wash-fx {
+  animation: washPulse 0.45s ease-in-out infinite alternate;
+}
+
+@keyframes washPulse {
+  from { opacity: 0.78; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(-5px); }
+}
+
+.wash-bubble {
+  animation: bubbleFloat 0.65s ease-in-out infinite alternate;
+}
+
+@keyframes bubbleFloat {
+  0% { transform: translateY(6px) scale(0.9); }
+  100% { transform: translateY(-10px) scale(1.15); }
+}
+
+.bed-make-fx {
+  animation: bedSmooth 0.55s ease-in-out infinite alternate;
+}
+
+@keyframes bedSmooth {
+  0% { transform: translateY(4px) scaleY(0.96); }
+  100% { transform: translateY(-6px) scaleY(1.04); }
+}
+
+.laundry-basket {
+  cursor: pointer;
+}
+
+.laundry-basket .basket-visual {
+  transform-box: fill-box;
+  transform-origin: center center;
+  transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.16s ease;
+}
+
+@media (hover: hover) {
+  .laundry-basket:hover .basket-visual {
+    transform: scale(1.06);
+    filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.15));
+  }
+}
+
+.laundry-basket.basket-pop .basket-visual {
+  animation: springBounce 0.55s cubic-bezier(0.28, 0.84, 0.42, 1);
+}
+
 /* ================= BOTTOM SCENE PICKER DOCK ================= */
 .scene-nav {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
   flex-shrink: 0;
 }
 
@@ -723,6 +811,11 @@ html[dir="rtl"] .lock-icon {
   .pill-btn {
     padding: 6px 10px;
     font-size: 0.9rem;
+  }
+
+  .scene-nav {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
   }
 
   .scene-tab {
