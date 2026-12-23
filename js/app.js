@@ -1,12 +1,14 @@
 (function () {
 const { soundEngine, SCENES, SUB_ITEMS, UI_TEXT, renderSceneSVG } = window.JW;
 
+const DISH_KEYS = ['cup_blue', 'cup_pink', 'bowl_green', 'plate_big'];
+
 const state = {
   lang: 'ru', // 'ru' | 'he'
   mode: 'explore', // 'explore' | 'find'
   sceneId: 'farm',
   muted: false,
-  kidLocked: true, // Default ON so Jonathan cannot accidentally exit or change settings!
+  kidLocked: true,
   lockHoldStart: 0,
   lockHoldRaf: null,
   lockNoticeTimer: null,
@@ -19,12 +21,16 @@ const state = {
     fridge: false,
     sink: false,
     coffee: false,
-    dishwasher: 'closed', // 'closed' | 'open_dirty' | 'washing' | 'open_clean'
+    dishwasher: 'closed', // 'closed' | 'open_dirty' | 'washing' | 'unload' | 'empty_done'
+    unloadedDishes: [],
     bed: 'messy', // 'messy' | 'making' | 'made'
-    foldedClothes: 0, // 0..3 folded into Bedroom Closet
+    foldedClothes: 0, // 0..3
+    laundryStage: 'idle', // 'idle' | 'unfolded' | 'folded' | 'done'
   },
   washTimer: null,
   bedTimer: null,
+  // Active drag state for Dishwasher Unload & Clothes Folding games
+  drag: null,
   // Find-It game state
   findQueue: [],
   targetItem: null,
@@ -33,12 +39,13 @@ const state = {
   hintTimer: null,
   nextRoundTimer: null,
   toastTimer: null,
+  // Calm toddler audio throttling (prevents rapid-click voice spam & cutoffs)
   lastTapTime: 0,
   lastTapId: null,
+  lastAudioTime: 0,
   lastShownItem: null,
 };
 
-// DOM Elements
 const els = {
   appShell: document.getElementById('app'),
   appTitle: document.getElementById('appTitle'),
@@ -234,38 +241,94 @@ function animateSubItem(subEl) {
   setTimeout(() => subEl.classList.remove('subitem-pop'), 650);
 }
 
-// ================= INTERACTIVE DISHWASHER CYCLE =================
+// Smooth flying ghost helper for tap-to-put-away on iPad
+function flyGhostToTarget(emoji, fromClientX, fromClientY, targetSelector, onArrive) {
+  const stageRect = els.stageCard.getBoundingClientRect();
+  const targetEl = els.sceneContainer.querySelector(targetSelector);
+  const tRect = targetEl
+    ? targetEl.getBoundingClientRect()
+    : { left: stageRect.left + stageRect.width * 0.5, top: stageRect.top + stageRect.height * 0.3, width: 40, height: 40 };
+
+  const ghost = document.createElement('span');
+  ghost.className = 'drag-ghost';
+  ghost.textContent = emoji;
+  ghost.style.left = `${fromClientX - stageRect.left}px`;
+  ghost.style.top = `${fromClientY - stageRect.top}px`;
+  els.fxLayer.appendChild(ghost);
+
+  const destX = tRect.left + tRect.width / 2 - stageRect.left;
+  const destY = tRect.top + tRect.height / 2 - stageRect.top;
+
+  requestAnimationFrame(() => {
+    ghost.style.left = `${destX}px`;
+    ghost.style.top = `${destY}px`;
+    ghost.style.transform = 'translate(-50%, -50%) scale(0.85)';
+  });
+
+  setTimeout(() => {
+    ghost.remove();
+    if (onArrive) onArrive(tRect.left + tRect.width / 2, tRect.top + tRect.height / 2);
+  }, 350);
+}
+
+// ================= INTERACTIVE GAME 1: DISHWASHER WASH & OFFLOAD =================
+function completeDishUnload(dishKey, dropClientX, dropClientY) {
+  if (state.toggles.dishwasher !== 'unload') return;
+  if (state.toggles.unloadedDishes.includes(dishKey)) return;
+
+  state.toggles.unloadedDishes = [...state.toggles.unloadedDishes, dishKey];
+  state.toggles.cabinet = true;
+
+  const allDone = state.toggles.unloadedDishes.length >= DISH_KEYS.length;
+  if (allDone) {
+    state.toggles.dishwasher = 'empty_done';
+  }
+  renderStage();
+  animateSceneItem('cabinet', 'anim-bounce');
+  spawnSparkles(dropClientX, dropClientY, { celebration: allDone });
+
+  if (allDone) {
+    soundEngine.playRealSfx('dishwasher_dishes', {
+      onEnd: () => {
+        soundEngine.playCelebration();
+        soundEngine.playVoiceClip('item_all_dishes_away', { delay: 160, protect: true });
+      },
+    });
+    showWordToast(SUB_ITEMS.all_dishes_away);
+  } else {
+    soundEngine.playRealSfx('dishwasher_dishes');
+    showWordToast({
+      ...SUB_ITEMS.dish_in,
+      soundRu: `В шкафу ${state.toggles.unloadedDishes.length} из ${DISH_KEYS.length}!`,
+      soundHe: `בָּאָרוֹן ${state.toggles.unloadedDishes.length} מִתּוֹךְ ${DISH_KEYS.length}!`,
+    });
+  }
+}
+
 function handleDishwasherExploreTap(item, action, clientX, clientY) {
   const cur = state.toggles.dishwasher || 'closed';
 
   if (cur === 'washing') {
-    // Extra bubbly fun if tapped while washing!
     spawnSparkles(clientX, clientY, { bubbles: true });
     return;
   }
 
-  if (action === 'close' || cur === 'open_clean') {
+  if (action === 'close' || cur === 'empty_done') {
     state.toggles.dishwasher = 'closed';
+    state.toggles.unloadedDishes = [];
     renderStage();
     animateSceneItem('dishwasher', 'anim-wobble');
-    spawnSparkles(clientX, clientY, { celebration: false });
-    soundEngine.cancelSpeech();
-    soundEngine.playRealSfx('dishwasher_open', {
-      onEnd: () => {
-        soundEngine.playVoiceClip('item_dishwasher');
-      },
-    });
+    soundEngine.playRealSfx('dishwasher_open');
     showWordToast(item);
     return;
   }
 
   if (cur === 'closed') {
-    // Step 1: Open the dishwasher to reveal dirty dishes!
     state.toggles.dishwasher = 'open_dirty';
+    state.toggles.unloadedDishes = [];
     renderStage();
     animateSceneItem('dishwasher', 'anim-wobble');
     spawnSparkles(clientX, clientY, { celebration: false });
-    soundEngine.cancelSpeech();
     soundEngine.playRealSfx('dishwasher_open', {
       onEnd: () => {
         soundEngine.playVoiceClip('item_dishwasher');
@@ -276,25 +339,26 @@ function handleDishwasherExploreTap(item, action, clientX, clientY) {
   }
 
   if (cur === 'open_dirty' || action === 'wash') {
-    // Step 2: Run the sparkling bubbly wash cycle!
     state.toggles.dishwasher = 'washing';
     renderStage();
     spawnSparkles(clientX, clientY, { bubbles: true });
     soundEngine.cancelSpeech();
     soundEngine.playRealSfx('dishwasher_wash');
 
-  showWordToast({
-    ...item,
-    emoji: '🫧',
-    soundRu: 'Моем с пузырьками!',
-    soundHe: 'שׁוֹטְפִים עִם בּוּעוֹת!',
-  });
+    showWordToast({
+      ...item,
+      emoji: '🫧',
+      soundRu: 'Моем с пузырьками!',
+      soundHe: 'שׁוֹטְפִים עִם בּוּעוֹת!',
+    });
 
     if (state.washTimer) clearTimeout(state.washTimer);
     state.washTimer = setTimeout(() => {
       state.washTimer = null;
       if (state.sceneId !== 'kitchen') return;
-      state.toggles.dishwasher = 'open_clean';
+      state.toggles.dishwasher = 'unload';
+      state.toggles.unloadedDishes = [];
+      state.toggles.cabinet = true; // Automatically swing open the Kitchen Closet for offloading!
       renderStage();
       animateSceneItem('dishwasher', 'anim-bounce');
       const rect = els.stageCard.getBoundingClientRect();
@@ -302,13 +366,25 @@ function handleDishwasherExploreTap(item, action, clientX, clientY) {
         celebration: true,
       });
       soundEngine.playSparkleClean();
-      soundEngine.playVoiceClip('item_dishes_clean', { delay: 220 });
+      soundEngine.playVoiceClip('item_dishes_clean', { delay: 180, protect: true });
       showWordToast(SUB_ITEMS.dishes_clean);
-    }, 1850);
+    }, 1750);
+    return;
+  }
+
+  if (cur === 'unload') {
+    // Tapping the unload hint pill auto-offloads the next clean dish so even young toddlers never get stuck!
+    const nextDish = DISH_KEYS.find((k) => !state.toggles.unloadedDishes.includes(k));
+    if (nextDish) {
+      const emojiMap = { cup_blue: '🥤', cup_pink: '☕', bowl_green: '🥣', plate_big: '🍽️' };
+      flyGhostToTarget(emojiMap[nextDish] || '🍽️', clientX, clientY, '[data-drop-zone="cabinet"]', (dx, dy) => {
+        completeDishUnload(nextDish, dx, dy);
+      });
+    }
   }
 }
 
-// ================= INTERACTIVE MAKE THE BED CYCLE =================
+// ================= INTERACTIVE GAME 2: MAKE THE BED =================
 function handleBedExploreTap(item, clientX, clientY) {
   const cur = state.toggles.bed || 'messy';
 
@@ -318,13 +394,11 @@ function handleBedExploreTap(item, clientX, clientY) {
   }
 
   if (cur === 'made') {
-    // Playful bounce/mess-up so Jonathan can make the bed again!
     state.toggles.bed = 'messy';
     renderStage();
     animateSceneItem('bed', 'anim-bounce');
     spawnSparkles(clientX, clientY, { celebration: false });
-    soundEngine.cancelSpeech();
-    soundEngine.playItemSound('bed', {
+    soundEngine.playRealSfx('bed_make', {
       onEnd: () => {
         soundEngine.playVoiceClip('item_bed');
       },
@@ -333,7 +407,6 @@ function handleBedExploreTap(item, clientX, clientY) {
     return;
   }
 
-  // Messy -> Making -> Neatly Made!
   state.toggles.bed = 'making';
   renderStage();
   spawnSparkles(clientX, clientY, { celebration: false });
@@ -358,18 +431,33 @@ function handleBedExploreTap(item, clientX, clientY) {
       celebration: true,
     });
     soundEngine.playSparkleClean();
-    soundEngine.playVoiceClip('item_bed_made', { delay: 200 });
+    soundEngine.playVoiceClip('item_bed_made', { delay: 180, protect: true });
     showWordToast(SUB_ITEMS.bed_made);
   }, 1300);
 }
 
-// ================= INTERACTIVE FOLD CLOTHES INTO CLOSET =================
-function handleLaundryFoldTap(clientX, clientY) {
+// ================= INTERACTIVE GAME 3: STEP-BY-STEP FOLD CLOTHES & PUT IN CLOSET =================
+function handleLaundryBasketTap(clientX, clientY) {
   const cur = Number(state.toggles.foldedClothes || 0);
 
-  if (cur >= 3) {
-    // Refill basket so Jonathan can fold another load!
+  if (cur >= 3 || state.toggles.laundryStage === 'done') {
+    // Refill basket for a brand-new folding game!
     state.toggles.foldedClothes = 0;
+    state.toggles.laundryStage = 'unfolded';
+    state.toggles.wardrobe = true;
+    renderStage();
+    spawnSparkles(clientX, clientY, { celebration: false });
+    soundEngine.playRealSfx('cloth_fold', {
+      onEnd: () => soundEngine.playVoiceClip('item_laundry'),
+    });
+    showWordToast(SUB_ITEMS.fold_one);
+    return;
+  }
+
+  if (state.toggles.laundryStage === 'idle') {
+    // Open Bedroom Closet & lay the first unfolded garment on the Folding Mat!
+    state.toggles.wardrobe = true;
+    state.toggles.laundryStage = 'unfolded';
     renderStage();
     const basket = els.sceneContainer.querySelector('.laundry-basket');
     if (basket) {
@@ -377,68 +465,154 @@ function handleLaundryFoldTap(clientX, clientY) {
       setTimeout(() => basket.classList.remove('basket-pop'), 560);
     }
     spawnSparkles(clientX, clientY, { celebration: false });
-    soundEngine.cancelSpeech();
     soundEngine.playRealSfx('cloth_fold', {
-      onEnd: () => {
-        soundEngine.playVoiceClip('item_laundry');
-      },
+      onEnd: () => soundEngine.playVoiceClip('item_fold_one'),
     });
-    showWordToast(SUB_ITEMS.laundry);
-    return;
+    showWordToast(SUB_ITEMS.fold_one);
   }
+}
 
-  // Automatically open Bedroom Closet so Jonathan watches folded clothes stack inside!
+function foldCurrentGarment(clientX, clientY) {
+  if (state.toggles.laundryStage !== 'unfolded') return;
+  state.toggles.laundryStage = 'folded';
   state.toggles.wardrobe = true;
-  state.toggles.foldedClothes = cur + 1;
+  renderStage();
+  spawnSparkles(clientX, clientY, { celebration: false });
+  soundEngine.playRealSfx('cloth_fold', {
+    onEnd: () => soundEngine.playVoiceClip('item_put_in_closet'),
+  });
+  showWordToast(SUB_ITEMS.put_in_closet);
+}
+
+function placeFoldedGarmentInCloset(dropClientX, dropClientY) {
+  if (state.toggles.laundryStage !== 'folded') return;
+
+  state.toggles.wardrobe = true;
+  state.toggles.foldedClothes = Math.min(3, Number(state.toggles.foldedClothes || 0) + 1);
+  const allDone = state.toggles.foldedClothes >= 3;
+  state.toggles.laundryStage = allDone ? 'done' : 'unfolded';
   renderStage();
 
-  const basket = els.sceneContainer.querySelector('.laundry-basket');
-  if (basket) {
-    basket.classList.add('basket-pop');
-    setTimeout(() => basket.classList.remove('basket-pop'), 560);
-  }
   const stackEl = els.sceneContainer.querySelector('.closet-subitem[data-subid="clothes_folded"]');
   if (stackEl) animateSubItem(stackEl);
+  spawnSparkles(dropClientX, dropClientY, { celebration: allDone });
 
-  const isComplete = state.toggles.foldedClothes >= 3;
-  spawnSparkles(clientX, clientY, { celebration: isComplete });
-
-  if (isComplete) {
-    const rect = els.stageCard.getBoundingClientRect();
-    spawnSparkles(rect.left + rect.width * 0.22, rect.top + rect.height * 0.65, {
-      celebration: true,
-    });
-    soundEngine.cancelSpeech();
+  if (allDone) {
     soundEngine.playRealSfx('cloth_fold', {
       onEnd: () => {
         soundEngine.playCelebration();
-        soundEngine.playVoiceClip('item_clothes_folded', { delay: 180 });
+        soundEngine.playVoiceClip('item_clothes_folded', { delay: 160, protect: true });
       },
     });
     showWordToast(SUB_ITEMS.clothes_folded);
   } else {
-    soundEngine.cancelSpeech();
-    soundEngine.playRealSfx('cloth_fold', {
-      onEnd: () => {
-        soundEngine.playVoiceClip('item_fold_one');
-      },
-    });
+    soundEngine.playRealSfx('cloth_fold');
     showWordToast({
       ...SUB_ITEMS.fold_one,
-      soundRu: `Сложено ${state.toggles.foldedClothes} из 3!`,
-      soundHe: `מְקֻפָּל ${state.toggles.foldedClothes} מִתּוֹךְ 3!`,
+      soundRu: `В шкафу ${state.toggles.foldedClothes} из 3!`,
+      soundHe: `בָּאָרוֹן ${state.toggles.foldedClothes} מִתּוֹךְ 3!`,
     });
+  }
+}
+
+// ================= INTERACTIVE DRAG-AND-DROP ENGINE (iPad Touch + Mouse) =================
+function startGameDrag(kind, payload, emoji, startX, startY) {
+  const stageRect = els.stageCard.getBoundingClientRect();
+  const ghost = document.createElement('span');
+  ghost.className = 'drag-ghost is-dragging';
+  ghost.textContent = emoji;
+  ghost.style.left = `${startX - stageRect.left}px`;
+  ghost.style.top = `${startY - stageRect.top}px`;
+  ghost.style.opacity = '0';
+  els.fxLayer.appendChild(ghost);
+
+  state.drag = {
+    kind, // 'dish' | 'garment'
+    payload,
+    emoji,
+    startX,
+    startY,
+    moved: false,
+    ghost,
+  };
+}
+
+function handleDragMove(e) {
+  if (!state.drag) return;
+  const dx = e.clientX - state.drag.startX;
+  const dy = e.clientY - state.drag.startY;
+  if (!state.drag.moved && Math.hypot(dx, dy) > 14) {
+    state.drag.moved = true;
+    state.drag.ghost.style.opacity = '1';
+  }
+  if (!state.drag.moved) return;
+
+  const stageRect = els.stageCard.getBoundingClientRect();
+  state.drag.ghost.style.left = `${e.clientX - stageRect.left}px`;
+  state.drag.ghost.style.top = `${e.clientY - stageRect.top}px`;
+
+  const zoneSelector = state.drag.kind === 'dish' ? '[data-drop-zone="cabinet"]' : '[data-drop-zone="wardrobe"]';
+  const zone = els.sceneContainer.querySelector(zoneSelector);
+  let over = false;
+  if (zone) {
+    const r = zone.getBoundingClientRect();
+    const pad = 55; // Generous toddler drop forgiveness!
+    over = e.clientX >= r.left - pad && e.clientX <= r.right + pad && e.clientY >= r.top - pad && e.clientY <= r.bottom + pad;
+  }
+  els.stageCard.classList.toggle('drop-active', over);
+}
+
+function handleDragEnd(e) {
+  if (!state.drag) return;
+  const d = state.drag;
+  state.drag = null;
+  els.stageCard.classList.remove('drop-active');
+  d.ghost.remove();
+
+  const zoneSelector = d.kind === 'dish' ? '[data-drop-zone="cabinet"]' : '[data-drop-zone="wardrobe"]';
+  const zone = els.sceneContainer.querySelector(zoneSelector);
+
+  if (!d.moved) {
+    // Quick tap -> smoothly fly piece straight into the target closet!
+    flyGhostToTarget(d.emoji, e.clientX, e.clientY, zoneSelector, (tx, ty) => {
+      if (d.kind === 'dish') completeDishUnload(d.payload, tx, ty);
+      else placeFoldedGarmentInCloset(tx, ty);
+    });
+    return;
+  }
+
+  // Dragged -> check generous drop zone around target closet!
+  if (zone) {
+    const r = zone.getBoundingClientRect();
+    const pad = 80;
+    const hit = e.clientX >= r.left - pad && e.clientX <= r.right + pad && e.clientY >= r.top - pad && e.clientY <= r.bottom + pad;
+    if (hit) {
+      if (d.kind === 'dish') completeDishUnload(d.payload, e.clientX, e.clientY);
+      else placeFoldedGarmentInCloset(e.clientX, e.clientY);
+      return;
+    }
+  }
+  // If dragged partway toward target (at least 70px upward for dishes, or 70px left for clothes), help it finish!
+  if (d.kind === 'dish' && e.clientY < d.startY - 70) {
+    flyGhostToTarget(d.emoji, e.clientX, e.clientY, zoneSelector, (tx, ty) => completeDishUnload(d.payload, tx, ty));
+  } else if (d.kind === 'garment' && e.clientX < d.startX - 70) {
+    flyGhostToTarget(d.emoji, e.clientX, e.clientY, zoneSelector, (tx, ty) => placeFoldedGarmentInCloset(tx, ty));
   }
 }
 
 // ================= INTERACTIVE CLOSET / FRIDGE SUB-ITEMS =================
 function handleSubItemTap(subId, subEl, clientX, clientY) {
+  const now = performance.now();
+  if (now - state.lastAudioTime < 420) return;
+  state.lastAudioTime = now;
+
   const sub = SUB_ITEMS[subId];
   if (!sub) return;
 
   animateSubItem(subEl);
   spawnSparkles(clientX, clientY, { celebration: false });
   showWordToast(sub);
+  if (soundEngine.isVoiceProtected()) return;
   soundEngine.cancelSpeech();
   soundEngine.playItemSound(sub.sfx || 'pop', {
     onEnd: () => {
@@ -515,11 +689,17 @@ function startFindRound({ speak = true } = {}) {
 
 function handleItemTap(item, clientX, clientY, action = null) {
   const now = performance.now();
-  if (state.lastTapId === item.id && now - state.lastTapTime < 180) {
+  // Prevent excited double/triple-tapping on the same item from cutting off its voice/sound!
+  if (state.lastTapId === item.id && now - state.lastTapTime < 750) {
+    return;
+  }
+  // Global calm audio throttle across rapid mashing
+  if (now - state.lastAudioTime < 400 && item.interactiveType !== 'dishwasher') {
     return;
   }
   state.lastTapId = item.id;
   state.lastTapTime = now;
+  state.lastAudioTime = now;
 
   if (state.celebrating) return;
 
@@ -542,13 +722,7 @@ function handleItemTap(item, clientX, clientY, action = null) {
       state.toggles[item.id] === true &&
       action !== 'close'
     ) {
-      // Keep open closets/fridge open if toddler taps interior empty space; close only via Close button or doors
-      animateSceneItem(item.id, item.anim);
-      showWordToast(item);
-      spawnSparkles(clientX, clientY, { celebration: false });
-      soundEngine.cancelSpeech();
-      soundEngine.playPop();
-      soundEngine.playVoiceClip(`item_${item.id}`, { delay: 120 });
+      // Quietly keep open closets open when tapping interior background (no voice spam!)
       return;
     }
     state.toggles[item.id] = action === 'close' ? false : !state.toggles[item.id];
@@ -557,8 +731,7 @@ function handleItemTap(item, clientX, clientY, action = null) {
       revealGentleHint();
     }
   } else if (item.interactiveType === 'dishwasher') {
-    // In Find-It mode, also swing the dishwasher open for fun visual reward!
-    state.toggles.dishwasher = state.toggles.dishwasher === 'closed' ? 'open_dirty' : 'open_clean';
+    state.toggles.dishwasher = state.toggles.dishwasher === 'closed' ? 'open_dirty' : 'empty_done';
     renderStage();
   } else if (item.interactiveType === 'bed') {
     state.toggles.bed = 'made';
@@ -570,8 +743,8 @@ function handleItemTap(item, clientX, clientY, action = null) {
 
   if (state.mode === 'explore') {
     spawnSparkles(clientX, clientY, { celebration: false });
+    if (soundEngine.isVoiceProtected()) return;
     soundEngine.cancelSpeech();
-    // Play REAL animal/home sound FIRST so it rings out clearly, then speak the word!
     soundEngine.playItemSound(item.id, {
       onEnd: () => {
         soundEngine.playVoiceClip(`item_${item.id}`, { delay: 60 });
@@ -592,18 +765,19 @@ function handleItemTap(item, clientX, clientY, action = null) {
     clearHints();
     spawnSparkles(clientX, clientY, { celebration: true });
 
-    soundEngine.cancelSpeech();
+    soundEngine.cancelSpeech({ force: true });
     soundEngine.playItemSound(item.id, {
       onEnd: () => {
         soundEngine.playCelebration();
         soundEngine.playVoiceClip(`praise_${item.id}`, {
           delay: 180,
+          protect: true,
           onEnd: () => {
             state.nextRoundTimer = setTimeout(() => {
               if (state.mode === 'find') {
                 startFindRound({ speak: true });
               }
-            }, 700);
+            }, 850);
           },
         });
       },
@@ -614,11 +788,12 @@ function handleItemTap(item, clientX, clientY, action = null) {
     revealGentleHint();
     scheduleHintTimer();
 
+    if (soundEngine.isVoiceProtected()) return;
     soundEngine.cancelSpeech();
     soundEngine.playItemSound(item.id, {
       onEnd: () => {
         soundEngine.playVoiceSequence([`item_${item.id}`, `now_${state.targetItem.id}`], {
-          delay: 80,
+          delay: 90,
         });
       },
     });
@@ -667,7 +842,6 @@ function setKidLocked(locked, { notifyNative = true, showBanner = true } = {}) {
   }
 
   if (showBanner) {
-    soundEngine.playGentleNudge();
     showLockNotice(locked ? UI_TEXT[state.lang].lockNotice : UI_TEXT[state.lang].unlockedNotice);
   }
 }
@@ -679,15 +853,36 @@ window.JW.syncLockFromNative = function (locked) {
 // ================= EVENT LISTENERS =================
 function bindEvents() {
   els.sceneContainer.addEventListener('pointerdown', (e) => {
-    // 1. In Explore mode, check if toddler tapped the Laundry Basket to fold clothes into the closet!
-    const basketEl = e.target.closest('.laundry-basket');
-    if (basketEl && state.mode === 'explore') {
+    // 1. Dishwasher Unloading Game: drag or tap any clean dish out of the dishwasher!
+    const dishEl = e.target.closest('.unload-dish');
+    if (dishEl && state.mode === 'explore') {
       e.preventDefault();
-      handleLaundryFoldTap(e.clientX, e.clientY);
+      startGameDrag('dish', dishEl.dataset.dish, dishEl.dataset.emoji || '🍽️', e.clientX, e.clientY);
       return;
     }
 
-    // 2. In Explore mode, check if toddler tapped a specific treasure inside an open Closet/Cabinet/Fridge!
+    // 2. Step-by-Step Clothes Folding Mat: Step 1 (Fold!) or Step 2 (Drag/Tap into Closet!)
+    const foldPiece = e.target.closest('.folding-piece');
+    if (foldPiece && state.mode === 'explore') {
+      e.preventDefault();
+      const foldAction = foldPiece.dataset.foldAction;
+      if (foldAction === 'fold') {
+        foldCurrentGarment(e.clientX, e.clientY);
+      } else if (foldAction === 'put_away') {
+        startGameDrag('garment', 'garment', foldPiece.dataset.emoji || '👕', e.clientX, e.clientY);
+      }
+      return;
+    }
+
+    // 3. Laundry Basket: start or refill the folding game!
+    const basketEl = e.target.closest('.laundry-basket');
+    if (basketEl && state.mode === 'explore') {
+      e.preventDefault();
+      handleLaundryBasketTap(e.clientX, e.clientY);
+      return;
+    }
+
+    // 4. Closet / Fridge / Cabinet sub-items
     const subEl = e.target.closest('.closet-subitem');
     if (subEl && state.mode === 'explore') {
       e.preventDefault();
@@ -695,7 +890,7 @@ function bindEvents() {
       return;
     }
 
-    // 2. Check for explicit action button (e.g., Wash! / Close on Dishwasher or Closets)
+    // 5. Explicit action buttons (Wash, Close, Make Bed, etc.)
     const actionBtn = e.target.closest('.item-action-btn');
     const action = actionBtn ? actionBtn.dataset.action : null;
 
@@ -711,11 +906,19 @@ function bindEvents() {
     handleItemTap(item, e.clientX, e.clientY, action);
   });
 
-  // Tapping the floating word card replays the item's real sound & spoken word
+  window.addEventListener('pointermove', handleDragMove);
+  window.addEventListener('pointerup', handleDragEnd);
+  window.addEventListener('pointercancel', handleDragEnd);
+
+  // Tapping the floating word card replays the item's sound & spoken word (throttled)
   els.wordToast.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    const now = performance.now();
+    if (now - state.lastAudioTime < 750) return;
+    state.lastAudioTime = now;
+
     const item = state.lastShownItem;
-    if (!item) return;
+    if (!item || soundEngine.isVoiceProtected()) return;
     if (item.anim) animateSceneItem(item.id, item.anim);
     soundEngine.cancelSpeech();
     soundEngine.playItemSound(item.sfx || item.id, {
@@ -727,12 +930,11 @@ function bindEvents() {
 
   els.btnReplayPrompt.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    soundEngine.playGentleNudge();
     revealGentleHint();
-    speakCurrentPrompt(100);
+    speakCurrentPrompt(80);
   });
 
-  // Bottom World Navigation
+  // Bottom World Navigation (quiet, no noisy click beeps!)
   els.sceneNav.addEventListener('pointerdown', (e) => {
     const tab = e.target.closest('.scene-tab');
     if (!tab) return;
@@ -744,7 +946,8 @@ function bindEvents() {
       clearTimeout(state.washTimer);
       state.washTimer = null;
       if (state.toggles.dishwasher === 'washing') {
-        state.toggles.dishwasher = 'open_clean';
+        state.toggles.dishwasher = 'unload';
+        state.toggles.cabinet = true;
       }
     }
     if (state.bedTimer) {
@@ -759,8 +962,7 @@ function bindEvents() {
     state.findQueue = [];
     state.targetItem = null;
     hideWordToast();
-    soundEngine.cancelAll();
-    soundEngine.playPop();
+    soundEngine.cancelAll({ force: true });
 
     renderChrome();
     renderStage();
@@ -769,7 +971,7 @@ function bindEvents() {
       startFindRound({ speak: true });
     } else {
       const scene = getCurrentScene();
-      soundEngine.playVoiceClip(`scene_${scene.id}`, { delay: 120 });
+      soundEngine.playVoiceClip(`scene_${scene.id}`, { delay: 100 });
     }
   });
 
@@ -781,7 +983,6 @@ function bindEvents() {
     clearHints();
     state.celebrating = false;
     els.promptBanner.classList.add('hidden');
-    soundEngine.playPop();
     renderChrome();
   });
 
@@ -790,7 +991,6 @@ function bindEvents() {
     if (state.mode === 'find') return;
     state.mode = 'find';
     hideWordToast();
-    soundEngine.playPop();
     renderChrome();
     startFindRound({ speak: true });
   });
@@ -800,7 +1000,6 @@ function bindEvents() {
     if (state.lang === lang) return;
     state.lang = lang;
     soundEngine.setLanguage(lang);
-    soundEngine.playPop();
     renderChrome();
     renderStage();
 
@@ -821,12 +1020,8 @@ function bindEvents() {
     state.muted = !state.muted;
     soundEngine.setMuted(state.muted);
     renderChrome();
-    if (!state.muted) {
-      soundEngine.playPop();
-    }
   });
 
-  // Parent Hold-2s-to-Unlock / 1-Tap-to-Lock
   const HOLD_MS = 1800;
   const CIRCUMFERENCE = 97.4;
 

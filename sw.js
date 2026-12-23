@@ -1,5 +1,5 @@
 // Offline-First Service Worker for iPad & Desktop PWA
-const CACHE_NAME = 'jonathan-world-v7';
+const CACHE_NAME = 'jonathan-world-v8';
 const ASSETS = [
   './',
   './index.html',
@@ -49,6 +49,7 @@ const ASSETS = [
   './audio/he/find_table.mp3',
   './audio/he/find_wardrobe.mp3',
   './audio/he/find_wolf.mp3',
+  './audio/he/item_all_dishes_away.mp3',
   './audio/he/item_apple.mp3',
   './audio/he/item_backpack.mp3',
   './audio/he/item_ball.mp3',
@@ -69,6 +70,7 @@ const ASSETS = [
   './audio/he/item_coffee.mp3',
   './audio/he/item_cow.mp3',
   './audio/he/item_cup.mp3',
+  './audio/he/item_dish_in.mp3',
   './audio/he/item_dishes_clean.mp3',
   './audio/he/item_dishwasher.mp3',
   './audio/he/item_dog.mp3',
@@ -91,6 +93,7 @@ const ASSETS = [
   './audio/he/item_owl.mp3',
   './audio/he/item_phone.mp3',
   './audio/he/item_plate.mp3',
+  './audio/he/item_put_in_closet.mp3',
   './audio/he/item_rabbit.mp3',
   './audio/he/item_sheep.mp3',
   './audio/he/item_shirt.mp3',
@@ -219,6 +222,7 @@ const ASSETS = [
   './audio/ru/find_table.mp3',
   './audio/ru/find_wardrobe.mp3',
   './audio/ru/find_wolf.mp3',
+  './audio/ru/item_all_dishes_away.mp3',
   './audio/ru/item_apple.mp3',
   './audio/ru/item_backpack.mp3',
   './audio/ru/item_ball.mp3',
@@ -239,6 +243,7 @@ const ASSETS = [
   './audio/ru/item_coffee.mp3',
   './audio/ru/item_cow.mp3',
   './audio/ru/item_cup.mp3',
+  './audio/ru/item_dish_in.mp3',
   './audio/ru/item_dishes_clean.mp3',
   './audio/ru/item_dishwasher.mp3',
   './audio/ru/item_dog.mp3',
@@ -261,6 +266,7 @@ const ASSETS = [
   './audio/ru/item_owl.mp3',
   './audio/ru/item_phone.mp3',
   './audio/ru/item_plate.mp3',
+  './audio/ru/item_put_in_closet.mp3',
   './audio/ru/item_rabbit.mp3',
   './audio/ru/item_sheep.mp3',
   './audio/ru/item_shirt.mp3',

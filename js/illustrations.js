@@ -789,14 +789,19 @@ function renderForestScene() {
    induction stovetop, espresso machine + grinder, white sink + bottle rack!
    ============================================================================ */
 function renderKitchenScene(toggleStates = {}, lang = 'ru') {
-  const dwState = toggleStates.dishwasher || 'closed'; // 'closed' | 'open_dirty' | 'washing' | 'open_clean'
+  const dwState = toggleStates.dishwasher || 'closed'; // 'closed' | 'open_dirty' | 'washing' | 'unload' | 'empty_done'
+  const unloaded = Array.isArray(toggleStates.unloadedDishes) ? toggleStates.unloadedDishes : [];
   const fridgeOpen = Boolean(toggleStates.fridge);
   const cabinetOpen = Boolean(toggleStates.cabinet);
   const sinkOn = Boolean(toggleStates.sink);
   const coffeeOn = Boolean(toggleStates.coffee);
   const washLabel = lang === 'he' ? '🫧 לִשְׁטֹף!' : '🫧 Мыть!';
-  const cleanLabel = lang === 'he' ? '✨ נָקִי!' : '✨ Чисто!';
+  const unloadLabel = lang === 'he' ? `🍽️ לָאָרוֹן! ${unloaded.length}/4` : `🍽️ В шкаф! ${unloaded.length}/4`;
+  const doneLabel = lang === 'he' ? '✨ סִיַּמְנוּ! לִסְגֹּר' : '✨ Готово! Закрыть';
   const closeLabel = lang === 'he' ? 'לִסְגֹּר' : 'Закрыть';
+  const isUnloadMode = dwState === 'unload';
+  const hasDish = (key) => !unloaded.includes(key);
+  const putDish = (key) => unloaded.includes(key);
 
   return `
   <svg class="scene-svg" viewBox="0 0 1200 750" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Our Kitchen">
@@ -999,39 +1004,70 @@ function renderKitchenScene(toggleStates = {}, lang = 'ru') {
           <rect x="-116" y="-96" width="232" height="192" rx="10" fill="#CBD5E1" stroke="#334155" stroke-width="5"/>
           <rect x="-104" y="-84" width="208" height="168" rx="6" fill="#E2E8F0"/>
 
-          <!-- Upper Wire Rack (Cups & Bowls) -->
+          <!-- Upper Wire Rack (2 Chunky Cups + 1 Bowl) -->
           <rect x="-94" y="-36" width="188" height="8" rx="4" fill="#64748B"/>
-          <!-- Cups on Upper Rack -->
-          <g transform="translate(-58, -56)">
-            <rect x="-18" y="-16" width="36" height="36" rx="8" fill="${dwState === 'open_clean' ? '#FFFFFF' : '#FEF3C7'}" stroke="#0284C7" stroke-width="3"/>
-            ${dwState === 'open_dirty' ? `<circle cx="-4" cy="2" r="5" fill="#B45309" opacity="0.8"/><circle cx="7" cy="-4" r="3.5" fill="#92400E" opacity="0.7"/>` : ''}
-          </g>
-          <g transform="translate(0, -56)">
-            <rect x="-18" y="-16" width="36" height="36" rx="8" fill="${dwState === 'open_clean' ? '#FFFFFF' : '#FFEDD5'}" stroke="#EC4899" stroke-width="3"/>
-            ${dwState === 'open_dirty' ? `<circle cx="4" cy="4" r="5.5" fill="#9A3412" opacity="0.8"/>` : ''}
-          </g>
-          <g transform="translate(58, -56)">
-            <path d="M-24 -8 L24 -8 Q20 20 0 20 Q-20 20 -24 -8 Z" fill="${dwState === 'open_clean' ? '#FFFFFF' : '#FEF9C3'}" stroke="#10B981" stroke-width="3"/>
-            ${dwState === 'open_dirty' ? `<circle cx="-3" cy="5" r="5" fill="#A16207" opacity="0.8"/>` : ''}
-          </g>
+          ${
+            hasDish('cup_blue')
+              ? `
+            <g class="${isUnloadMode ? 'unload-dish' : ''}" data-dish="cup_blue" data-emoji="🥤" transform="translate(-58, -56)">
+              <circle cx="0" cy="0" r="38" fill="transparent"/>
+              <g class="game-piece-visual">
+                <rect x="-20" y="-18" width="40" height="38" rx="9" fill="${dwState === 'unload' ? '#BAE6FD' : '#FEF3C7'}" stroke="#0284C7" stroke-width="3.5"/>
+                ${dwState === 'open_dirty' ? `<circle cx="-4" cy="2" r="5.5" fill="#B45309" opacity="0.85"/><circle cx="7" cy="-4" r="4" fill="#92400E" opacity="0.75"/>` : ''}
+                ${dwState === 'unload' ? `<text x="12" y="-12" font-size="18">✨</text>` : ''}
+              </g>
+            </g>
+          `
+              : ''
+          }
+          ${
+            hasDish('cup_pink')
+              ? `
+            <g class="${isUnloadMode ? 'unload-dish' : ''}" data-dish="cup_pink" data-emoji="☕" transform="translate(0, -56)">
+              <circle cx="0" cy="0" r="38" fill="transparent"/>
+              <g class="game-piece-visual">
+                <rect x="-20" y="-18" width="40" height="38" rx="9" fill="${dwState === 'unload' ? '#FBCFE8' : '#FFEDD5'}" stroke="#DB2777" stroke-width="3.5"/>
+                ${dwState === 'open_dirty' ? `<circle cx="4" cy="4" r="6" fill="#9A3412" opacity="0.85"/>` : ''}
+                ${dwState === 'unload' ? `<text x="12" y="-12" font-size="18">✨</text>` : ''}
+              </g>
+            </g>
+          `
+              : ''
+          }
+          ${
+            hasDish('bowl_green')
+              ? `
+            <g class="${isUnloadMode ? 'unload-dish' : ''}" data-dish="bowl_green" data-emoji="🥣" transform="translate(58, -56)">
+              <circle cx="0" cy="0" r="38" fill="transparent"/>
+              <g class="game-piece-visual">
+                <path d="M-26 -10 L26 -10 Q22 22 0 22 Q-22 22 -26 -10 Z" fill="${dwState === 'unload' ? '#A7F3D0' : '#FEF9C3'}" stroke="#059669" stroke-width="3.5"/>
+                ${dwState === 'open_dirty' ? `<circle cx="-3" cy="5" r="5.5" fill="#A16207" opacity="0.85"/>` : ''}
+                ${dwState === 'unload' ? `<text x="14" y="-12" font-size="18">✨</text>` : ''}
+              </g>
+            </g>
+          `
+              : ''
+          }
 
-          <!-- Lower Wire Rack (Plates & Spoons!) -->
-          <rect x="-94" y="42" width="188" height="8" rx="4" fill="#64748B"/>
-          <g transform="translate(-58, 12)">
-            <circle cx="0" cy="0" r="28" fill="${dwState === 'open_clean' ? '#FFFFFF' : '#FEF3C7'}" stroke="#94A3B8" stroke-width="3"/>
-            <circle cx="0" cy="0" r="18" fill="none" stroke="#CBD5E1" stroke-width="2"/>
-            ${dwState === 'open_dirty' ? `<circle cx="-6" cy="-4" r="7" fill="#C2410C" opacity="0.8"/><circle cx="8" cy="6" r="5" fill="#854D0E" opacity="0.8"/>` : ''}
-          </g>
-          <g transform="translate(0, 12)">
-            <circle cx="0" cy="0" r="28" fill="${dwState === 'open_clean' ? '#FFFFFF' : '#FFEDD5'}" stroke="#94A3B8" stroke-width="3"/>
-            <circle cx="0" cy="0" r="18" fill="none" stroke="#CBD5E1" stroke-width="2"/>
-            ${dwState === 'open_dirty' ? `<circle cx="4" cy="-5" r="6" fill="#B45309" opacity="0.8"/><circle cx="-7" cy="7" r="5" fill="#EA580C" opacity="0.75"/>` : ''}
-          </g>
-          <g transform="translate(58, 12)">
-            <circle cx="0" cy="0" r="28" fill="${dwState === 'open_clean' ? '#FFFFFF' : '#FEF9C3'}" stroke="#94A3B8" stroke-width="3"/>
-            <circle cx="0" cy="0" r="18" fill="none" stroke="#CBD5E1" stroke-width="2"/>
-            ${dwState === 'open_dirty' ? `<circle cx="-5" cy="4" r="6.5" fill="#92400E" opacity="0.8"/>` : ''}
-          </g>
+          <!-- Lower Wire Rack (Big Sparkling Plate Stack!) -->
+          <rect x="-94" y="44" width="188" height="8" rx="4" fill="#64748B"/>
+          ${
+            hasDish('plate_big')
+              ? `
+            <g class="${isUnloadMode ? 'unload-dish' : ''}" data-dish="plate_big" data-emoji="🍽️" transform="translate(0, 12)">
+              <circle cx="0" cy="0" r="46" fill="transparent"/>
+              <g class="game-piece-visual">
+                <circle cx="-44" cy="0" r="28" fill="${dwState === 'unload' ? '#FFFFFF' : '#FEF3C7'}" stroke="#0EA5E9" stroke-width="3.5"/>
+                <circle cx="0" cy="0" r="30" fill="${dwState === 'unload' ? '#FFFFFF' : '#FFEDD5'}" stroke="#F59E0B" stroke-width="3.5"/>
+                <circle cx="44" cy="0" r="28" fill="${dwState === 'unload' ? '#FFFFFF' : '#FEF9C3'}" stroke="#10B981" stroke-width="3.5"/>
+                <circle cx="0" cy="0" r="18" fill="none" stroke="#CBD5E1" stroke-width="2"/>
+                ${dwState === 'open_dirty' ? `<circle cx="-46" cy="-4" r="7" fill="#C2410C" opacity="0.82"/><circle cx="4" cy="-5" r="7" fill="#B45309" opacity="0.82"/><circle cx="42" cy="5" r="6.5" fill="#92400E" opacity="0.82"/>` : ''}
+                ${dwState === 'unload' ? `<text x="-12" y="8" font-size="24">✨</text><text x="36" y="-12" font-size="20">⭐</text>` : ''}
+              </g>
+            </g>
+          `
+              : ''
+          }
 
           ${
             dwState === 'washing'
@@ -1050,18 +1086,17 @@ function renderKitchenScene(toggleStates = {}, lang = 'ru') {
           }
 
           ${
-            dwState === 'open_clean'
+            dwState === 'empty_done'
               ? `
-            <!-- SPARKLING CLEAN STARS! -->
-            <text x="-72" y="-58" font-size="24">✨</text>
-            <text x="58" y="-56" font-size="24">✨</text>
-            <text x="-12" y="20" font-size="28">✨</text>
-            <text x="48" y="34" font-size="22">⭐</text>
+            <!-- EMPTY SPARKLING DISHWASHER! -->
+            <text x="-48" y="-44" font-size="28">✨</text>
+            <text x="26" y="-42" font-size="28">⭐</text>
+            <text x="-12" y="22" font-size="34">✨</text>
           `
               : ''
           }
 
-          <!-- Dropped-Down Open Door Lip + Interactive Wash / Close Pill -->
+          <!-- Dropped-Down Open Door Lip + Interactive Wash / Unload / Done Pill -->
           <polygon points="-116,96 116,96 130,138 -130,138" fill="#374151" stroke="#111827" stroke-width="3"/>
           ${
             dwState === 'open_dirty'
@@ -1071,14 +1106,21 @@ function renderKitchenScene(toggleStates = {}, lang = 'ru') {
               <text x="0" y="7" text-anchor="middle" font-size="22" font-weight="800" fill="#FFFFFF">${washLabel}</text>
             </g>
           `
-              : dwState === 'open_clean'
+              : dwState === 'unload'
                 ? `
-            <g class="item-action-btn" data-action="close" transform="translate(0, 114)">
-              <rect x="-92" y="-24" width="184" height="46" rx="23" fill="#10B981" stroke="#FFFFFF" stroke-width="4"/>
-              <text x="0" y="7" text-anchor="middle" font-size="21" font-weight="800" fill="#FFFFFF">${cleanLabel} ${closeLabel}</text>
+            <g class="item-action-btn" data-action="unload_hint" transform="translate(0, 114)">
+              <rect x="-98" y="-24" width="196" height="46" rx="23" fill="#F59E0B" stroke="#FFFFFF" stroke-width="4"/>
+              <text x="0" y="7" text-anchor="middle" font-size="20" font-weight="800" fill="#FFFFFF">${unloadLabel}</text>
             </g>
           `
-                : `
+                : dwState === 'empty_done'
+                  ? `
+            <g class="item-action-btn" data-action="close" transform="translate(0, 114)">
+              <rect x="-102" y="-24" width="204" height="46" rx="23" fill="#10B981" stroke="#FFFFFF" stroke-width="4"/>
+              <text x="0" y="7" text-anchor="middle" font-size="19" font-weight="800" fill="#FFFFFF">${doneLabel}</text>
+            </g>
+          `
+                  : `
             <g transform="translate(0, 114)">
               <rect x="-66" y="-20" width="132" height="38" rx="19" fill="#0284C7"/>
               <text x="0" y="6" text-anchor="middle" font-size="19" font-weight="800" fill="#FFFFFF">🫧 🫧 🫧</text>
@@ -1091,49 +1133,103 @@ function renderKitchenScene(toggleStates = {}, lang = 'ru') {
     </g>
 
     <!-- ================= 3. KITCHEN CLOSET / UPPER CABINETS (אֲרוֹן מִטְבָּח) ================= -->
-    <g class="scene-item" data-id="cabinet" transform="translate(815, 134)">
+    <g class="scene-item ${isUnloadMode ? 'drop-target-glow' : ''}" data-id="cabinet" data-drop-zone="cabinet" transform="translate(815, 134)">
       <rect class="hit-pad" x="-260" y="-122" width="520" height="248" rx="18" fill="transparent"/>
       <g class="item-visual">
         ${
           cabinetOpen
             ? `
-          <!-- OPEN CHERRY WOOD KITCHEN CLOSET WITH DISHES INSIDE! -->
-          <rect x="-235" y="-116" width="470" height="232" rx="8" fill="#FFFFFF" stroke="#5B2414" stroke-width="8"/>
+          <!-- OPEN CHERRY WOOD KITCHEN CLOSET WITH DISHES & OFFLOADING TARGET SLOTS! -->
+          <rect x="-235" y="-116" width="470" height="232" rx="8" fill="#FFFFFF" stroke="${isUnloadMode ? '#F59E0B' : '#5B2414'}" stroke-width="8"/>
           <!-- Interior Shelf -->
           <rect x="-228" y="4" width="456" height="10" fill="#E2E8F0"/>
           <!-- Swung-open Cherry Doors on Sides -->
           <polygon class="item-action-btn" data-action="close" points="-235,-116 -278,-98 -278,98 -235,116" fill="#7B341E" stroke="#431407" stroke-width="3"/>
           <polygon class="item-action-btn" data-action="close" points="235,-116 278,-98 278,98 235,116" fill="#7B341E" stroke="#431407" stroke-width="3"/>
 
-          <!-- Tappable Stacked Plates inside Closet! -->
-          <g class="closet-subitem" data-subid="plate" transform="translate(-140, -40)">
-            <circle cx="0" cy="0" r="56" fill="transparent"/>
-            <g class="subitem-visual">
-              <ellipse cx="0" cy="30" rx="42" ry="12" fill="#E0F2FE" stroke="#0284C7" stroke-width="3"/>
-              <ellipse cx="0" cy="18" rx="42" ry="12" fill="#FFFFFF" stroke="#0284C7" stroke-width="3"/>
-              <ellipse cx="0" cy="6" rx="42" ry="12" fill="#FEF3C7" stroke="#F59E0B" stroke-width="3"/>
-              <ellipse cx="0" cy="-6" rx="42" ry="12" fill="#FFFFFF" stroke="#EC4899" stroke-width="3"/>
+          <!-- Slot 1 (Top-Left): PLATES from Dishwasher (or default plates) -->
+          ${
+            isUnloadMode && !putDish('plate_big')
+              ? `
+            <g transform="translate(-145, -42)">
+              <rect x="-56" y="-42" width="112" height="80" rx="14" fill="#FEF9C3" stroke="#F59E0B" stroke-width="3.5" stroke-dasharray="8 6"/>
+              <text x="0" y="10" text-anchor="middle" font-size="30" opacity="0.55">🍽️</text>
             </g>
-          </g>
-          <!-- Tappable Spoons & Bowls inside Closet! -->
-          <g class="closet-subitem" data-subid="spoon" transform="translate(0, -40)">
-            <circle cx="0" cy="0" r="56" fill="transparent"/>
-            <g class="subitem-visual">
-              <path d="M-40 -2 L40 -2 Q34 38 0 38 Q-34 38 -40 -2 Z" fill="#F472B6" stroke="#DB2777" stroke-width="3"/>
-              <g transform="translate(18, -14) rotate(24)">
-                <rect x="-6" y="-32" width="12" height="44" rx="6" fill="#A855F7"/>
-                <ellipse cx="0" cy="16" rx="14" ry="18" fill="#CBD5E1" stroke="#64748B" stroke-width="2"/>
+          `
+              : `
+            <g class="closet-subitem" data-subid="plate" transform="translate(-145, -40)">
+              <circle cx="0" cy="0" r="56" fill="transparent"/>
+              <g class="subitem-visual">
+                <ellipse cx="0" cy="30" rx="44" ry="12" fill="#E0F2FE" stroke="#0284C7" stroke-width="3"/>
+                <ellipse cx="0" cy="18" rx="44" ry="12" fill="#FFFFFF" stroke="#0284C7" stroke-width="3"/>
+                <ellipse cx="0" cy="6" rx="44" ry="12" fill="#FEF3C7" stroke="#F59E0B" stroke-width="3"/>
+                <ellipse cx="0" cy="-6" rx="44" ry="12" fill="#FFFFFF" stroke="#10B981" stroke-width="3"/>
+                ${putDish('plate_big') ? `<text x="26" y="-14" font-size="22">✨</text>` : ''}
               </g>
             </g>
-          </g>
-          <!-- Colorful Cups & Mug on Right Shelf -->
-          <g class="closet-subitem" data-subid="milk" transform="translate(140, -40)">
-            <circle cx="0" cy="0" r="56" fill="transparent"/>
-            <g class="subitem-visual">
-              <rect x="-36" y="-22" width="32" height="48" rx="7" fill="#38BDF8" stroke="#0284C7" stroke-width="3"/>
-              <rect x="6" y="-14" width="32" height="40" rx="7" fill="#FDE047" stroke="#EAB308" stroke-width="3"/>
+          `
+          }
+
+          <!-- Slot 2 (Top-Middle): GREEN BOWL from Dishwasher -->
+          ${
+            isUnloadMode && !putDish('bowl_green')
+              ? `
+            <g transform="translate(-15, -42)">
+              <rect x="-52" y="-42" width="104" height="80" rx="14" fill="#ECFDF5" stroke="#10B981" stroke-width="3.5" stroke-dasharray="8 6"/>
+              <text x="0" y="10" text-anchor="middle" font-size="30" opacity="0.55">🥣</text>
             </g>
+          `
+              : `
+            <g class="closet-subitem" data-subid="spoon" transform="translate(-15, -40)">
+              <circle cx="0" cy="0" r="56" fill="transparent"/>
+              <g class="subitem-visual">
+                <path d="M-40 -4 L40 -4 Q34 36 0 36 Q-34 36 -40 -4 Z" fill="${putDish('bowl_green') ? '#6EE7B7' : '#F472B6'}" stroke="${putDish('bowl_green') ? '#059669' : '#DB2777'}" stroke-width="3"/>
+                <g transform="translate(18, -14) rotate(24)">
+                  <rect x="-6" y="-30" width="12" height="42" rx="6" fill="#A855F7"/>
+                  <ellipse cx="0" cy="16" rx="13" ry="17" fill="#CBD5E1" stroke="#64748B" stroke-width="2"/>
+                </g>
+                ${putDish('bowl_green') ? `<text x="-38" y="-16" font-size="22">✨</text>` : ''}
+              </g>
+            </g>
+          `
+          }
+
+          <!-- Slot 3 & 4 (Top-Right): BLUE CUP & PINK CUP from Dishwasher -->
+          <g transform="translate(135, -42)">
+            ${
+              isUnloadMode && !putDish('cup_blue')
+                ? `
+              <rect x="-64" y="-42" width="58" height="80" rx="12" fill="#E0F2FE" stroke="#0284C7" stroke-width="3.5" stroke-dasharray="7 5"/>
+              <text x="-35" y="10" text-anchor="middle" font-size="26" opacity="0.55">🥤</text>
+            `
+                : `
+              <g class="closet-subitem" data-subid="milk" transform="translate(-35, 0)">
+                <circle cx="0" cy="0" r="34" fill="transparent"/>
+                <g class="subitem-visual">
+                  <rect x="-20" y="-22" width="40" height="48" rx="8" fill="#7DD3FC" stroke="#0284C7" stroke-width="3"/>
+                  ${putDish('cup_blue') ? `<text x="6" y="-18" font-size="18">✨</text>` : ''}
+                </g>
+              </g>
+            `
+            }
+            ${
+              isUnloadMode && !putDish('cup_pink')
+                ? `
+              <rect x="6" y="-42" width="58" height="80" rx="12" fill="#FCE7F3" stroke="#DB2777" stroke-width="3.5" stroke-dasharray="7 5"/>
+              <text x="35" y="10" text-anchor="middle" font-size="26" opacity="0.55">☕</text>
+            `
+                : `
+              <g class="closet-subitem" data-subid="milk" transform="translate(35, 0)">
+                <circle cx="0" cy="0" r="34" fill="transparent"/>
+                <g class="subitem-visual">
+                  <rect x="-20" y="-18" width="40" height="44" rx="8" fill="#FBCFE8" stroke="#DB2777" stroke-width="3"/>
+                  ${putDish('cup_pink') ? `<text x="6" y="-16" font-size="18">✨</text>` : ''}
+                </g>
+              </g>
+            `
+            }
           </g>
+
           <!-- Bottom Dish Rack (like Photo 2!) -->
           <g stroke="#CBD5E1" stroke-width="3" fill="#FFFFFF">
             <rect x="-180" y="34" width="14" height="62" rx="7"/>
@@ -1146,8 +1242,8 @@ function renderKitchenScene(toggleStates = {}, lang = 'ru') {
           <rect x="86" y="44" width="44" height="52" rx="8" fill="#34D399"/>
           <!-- Close Button -->
           <g class="item-action-btn" data-action="close" transform="translate(178, 66)">
-            <rect x="-42" y="-20" width="84" height="40" rx="20" fill="#7B341E" stroke="#FFFFFF" stroke-width="3"/>
-            <text x="0" y="7" text-anchor="middle" font-size="18" font-weight="800" fill="#FFFFFF">${closeLabel}</text>
+            <rect x="-46" y="-20" width="92" height="40" rx="20" fill="#7B341E" stroke="#FFFFFF" stroke-width="3"/>
+            <text x="0" y="7" text-anchor="middle" font-size="17" font-weight="800" fill="#FFFFFF">${closeLabel}</text>
           </g>
         `
             : `
@@ -1623,11 +1719,22 @@ function renderCozyHomeScene(toggleStates = {}, lang = 'ru') {
   const wardrobeOpen = Boolean(toggleStates.wardrobe);
   const bedState = toggleStates.bed || 'messy'; // 'messy' | 'making' | 'made'
   const foldedCount = Number(toggleStates.foldedClothes || 0); // 0..3
+  const laundryStage = toggleStates.laundryStage || 'idle'; // 'idle' | 'unfolded' | 'folded' | 'done'
   const closeLabel = lang === 'he' ? 'לִסְגֹּר' : 'Закрыть';
   const makeBedLabel = lang === 'he' ? '🛏️ לְסַדֵּר!' : '🛏️ Заправить!';
   const bedNeatLabel = lang === 'he' ? '✨ מְסֻדָּר!' : '✨ Аккуратно!';
   const foldLabel = lang === 'he' ? '🧺 לְקַפֵּל!' : '🧺 Сложить!';
+  const tapToFoldLabel = lang === 'he' ? '👉 לְקַפֵּל!' : '👉 Сложить!';
+  const putInClosetLabel = lang === 'he' ? '⬅️ לָאָרוֹן!' : '⬅️ В шкаф!';
   const allFoldedLabel = lang === 'he' ? '✨ מְקֻפָּל!' : '✨ Сложено!';
+
+  const garmentPalette = [
+    { fill: '#FB7185', stroke: '#E11D48', stripe: '#FFE4E6', emoji: '👕', type: 'shirt' },
+    { fill: '#FACC15', stroke: '#CA8A04', stripe: '#FEF9C3', emoji: '🧥', type: 'sweater' },
+    { fill: '#34D399', stroke: '#059669', stripe: '#D1FAE5', emoji: '👖', type: 'pants' },
+  ];
+  const activeGarment = garmentPalette[Math.min(foldedCount, 2)];
+  const showClosetDropGlow = laundryStage === 'folded';
 
   return `
   <svg class="scene-svg" viewBox="0 0 1200 750" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Bedroom">
@@ -1664,7 +1771,7 @@ function renderCozyHomeScene(toggleStates = {}, lang = 'ru') {
     </g>
 
     <!-- ================= 1. BIG BEDROOM WARDROBE CLOSET (אָרוֹן בְּגָדִים) ================= -->
-    <g class="scene-item" data-id="wardrobe" transform="translate(215, 375)">
+    <g class="scene-item ${showClosetDropGlow ? 'drop-target-glow' : ''}" data-id="wardrobe" data-drop-zone="wardrobe" transform="translate(215, 375)">
       <rect class="hit-pad" x="-140" y="-235" width="280" height="450" rx="22" fill="transparent"/>
       <g class="item-visual">
         <ellipse cx="0" cy="196" rx="126" ry="16" fill="#000000" opacity="0.13"/>
@@ -1805,55 +1912,87 @@ function renderCozyHomeScene(toggleStates = {}, lang = 'ru') {
       </g>
     </g>
 
-    <!-- ================= LAUNDRY BASKET: FOLD CLOTHES INTO CLOSET! ================= -->
-    <g class="laundry-basket" data-action="fold" transform="translate(392, 622)">
+    <!-- ================= LAUNDRY BASKET: STEP-BY-STEP FOLDING GAME! ================= -->
+    <g class="laundry-basket" data-action="fold_start" transform="translate(392, 622)">
       <circle class="hit-pad" cx="0" cy="-6" r="96" fill="transparent"/>
       <g class="basket-visual">
         <ellipse cx="0" cy="64" rx="74" ry="14" fill="#000000" opacity="0.14"/>
-        <!-- Unfolded Clothes Peeking Out (3 -> 2 -> 1 -> empty!) -->
         ${
-          foldedCount < 3
-            ? `
-          <!-- Piece 3 (Mint Pajamas) -->
-          <path d="M-46 -22 Q-26 -54 4 -34 Q26 -52 46 -22 Z" fill="#34D399" stroke="#059669" stroke-width="3"/>
-        `
+          foldedCount < 3 && !(laundryStage !== 'idle' && foldedCount === 2)
+            ? `<path d="M-46 -22 Q-26 -54 4 -34 Q26 -52 46 -22 Z" fill="#34D399" stroke="#059669" stroke-width="3"/>`
             : ''
         }
         ${
-          foldedCount < 2
-            ? `
-          <!-- Piece 2 (Sunny Yellow Sweater) -->
-          <path d="M-54 -14 Q-32 -44 -2 -26 Q28 -44 50 -14 Z" fill="#FACC15" stroke="#CA8A04" stroke-width="3"/>
-        `
+          foldedCount < 2 && !(laundryStage !== 'idle' && foldedCount === 1)
+            ? `<path d="M-54 -14 Q-32 -44 -2 -26 Q28 -44 50 -14 Z" fill="#FACC15" stroke="#CA8A04" stroke-width="3"/>`
             : ''
         }
         ${
-          foldedCount < 1
-            ? `
-          <!-- Piece 1 (Coral-Red Shirt draped over basket rim) -->
-          <path d="M-48 -18 Q-12 -38 22 -18 Q48 -32 54 -6 L-44 -4 Z" fill="#FB7185" stroke="#E11D48" stroke-width="3"/>
-        `
+          foldedCount < 1 && laundryStage === 'idle'
+            ? `<path d="M-48 -18 Q-12 -38 22 -18 Q48 -32 54 -6 L-44 -4 Z" fill="#FB7185" stroke="#E11D48" stroke-width="3"/>`
             : ''
         }
-        <!-- Cozy Woven Laundry Basket -->
         <path d="M-64 -16 L64 -16 L50 58 Q48 66 38 66 L-38 66 Q-48 66 -50 58 Z" fill="#E7C697" stroke="#B47333" stroke-width="4"/>
-        <!-- Basket Rim & Weave Pattern -->
         <rect x="-70" y="-22" width="140" height="15" rx="7.5" fill="#D49A62" stroke="#A46B39" stroke-width="3"/>
         <g stroke="#C68B59" stroke-width="3" opacity="0.85">
-          <line x1="-54" y1="8" x2="54" y2="8"/>
-          <line x1="-50" y1="26" x2="50" y2="26"/>
-          <line x1="-46" y1="44" x2="46" y2="44"/>
-          <line x1="-26" y1="-6" x2="-20" y2="62"/>
-          <line x1="0" y1="-6" x2="0" y2="62"/>
-          <line x1="26" y1="-6" x2="20" y2="62"/>
+          <line x1="-54" y1="8" x2="54" y2="8"/><line x1="-50" y1="26" x2="50" y2="26"/><line x1="-46" y1="44" x2="46" y2="44"/>
+          <line x1="-26" y1="-6" x2="-20" y2="62"/><line x1="0" y1="-6" x2="0" y2="62"/><line x1="26" y1="-6" x2="20" y2="62"/>
         </g>
-        <!-- Friendly Fold / All Folded Pill Badge -->
         <g transform="translate(0, 26)">
-          <rect x="-64" y="-20" width="128" height="40" rx="20" fill="${foldedCount >= 3 ? '#10B981' : '#F97316'}" stroke="#FFFFFF" stroke-width="3.5"/>
-          <text x="0" y="7" text-anchor="middle" font-size="18" font-weight="800" fill="#FFFFFF">${foldedCount >= 3 ? allFoldedLabel : `${foldLabel} (${foldedCount}/3)`}</text>
+          <rect x="-66" y="-20" width="132" height="40" rx="20" fill="${foldedCount >= 3 ? '#10B981' : '#F97316'}" stroke="#FFFFFF" stroke-width="3.5"/>
+          <text x="0" y="7" text-anchor="middle" font-size="17" font-weight="800" fill="#FFFFFF">${foldedCount >= 3 ? allFoldedLabel : `${foldLabel} ${foldedCount}/3`}</text>
         </g>
       </g>
     </g>
+
+    ${
+      laundryStage === 'unfolded' || laundryStage === 'folded'
+        ? `
+      <!-- INTERACTIVE FOLDING MAT RIGHT BESIDE THE OPEN BEDROOM CLOSET! -->
+      <g class="folding-piece" data-fold-action="${laundryStage === 'unfolded' ? 'fold' : 'put_away'}" data-emoji="${activeGarment.emoji}" transform="translate(565, 590)">
+        <rect x="-118" y="-92" width="236" height="184" rx="26" fill="#FFFFFF" stroke="${laundryStage === 'folded' ? '#10B981' : '#38BDF8'}" stroke-width="6"/>
+        <g class="game-piece-visual">
+          ${
+            laundryStage === 'unfolded'
+              ? `
+            <!-- STEP 1: BIG UNFOLDED GARMENT WITH FOLD GUIDES! -->
+            ${
+              activeGarment.type === 'pants'
+                ? `
+              <path d="M-38 -58 L38 -58 L46 28 L10 28 L0 -12 L-10 28 L-46 28 Z" fill="${activeGarment.fill}" stroke="${activeGarment.stroke}" stroke-width="4" stroke-linejoin="round"/>
+              <line x1="-44" y1="-16" x2="44" y2="-16" stroke="#FFFFFF" stroke-width="3.5" stroke-dasharray="7 5"/>
+            `
+                : `
+              <path d="M-38 -56 L-82 -26 L-64 -2 L-42 -16 L-42 32 L42 32 L42 -16 L64 -2 L82 -26 L38 -56 Z" fill="${activeGarment.fill}" stroke="${activeGarment.stroke}" stroke-width="4" stroke-linejoin="round"/>
+              <line x1="-40" y1="-50" x2="-40" y2="28" stroke="#FFFFFF" stroke-width="3.5" stroke-dasharray="6 5"/>
+              <line x1="40" y1="-50" x2="40" y2="28" stroke="#FFFFFF" stroke-width="3.5" stroke-dasharray="6 5"/>
+              <line x1="-36" y1="-12" x2="36" y2="-12" stroke="${activeGarment.stripe}" stroke-width="5" stroke-linecap="round"/>
+            `
+            }
+            <text x="-88" y="4" font-size="22">👉</text>
+            <text x="64" y="4" font-size="22">👈</text>
+            <g transform="translate(0, 62)">
+              <rect x="-78" y="-20" width="156" height="40" rx="20" fill="#F97316" stroke="#FFFFFF" stroke-width="3.5"/>
+              <text x="0" y="7" text-anchor="middle" font-size="19" font-weight="800" fill="#FFFFFF">${tapToFoldLabel}</text>
+            </g>
+          `
+              : `
+            <!-- STEP 2: NEATLY FOLDED GARMENT READY TO DRAG OR TAP INTO CLOSET! -->
+            <rect x="-56" y="-44" width="112" height="62" rx="14" fill="${activeGarment.fill}" stroke="${activeGarment.stroke}" stroke-width="4"/>
+            <line x1="-34" y1="-14" x2="34" y2="-14" stroke="${activeGarment.stripe}" stroke-width="6" stroke-linecap="round"/>
+            <text x="-64" y="-42" font-size="24">✨</text>
+            <text x="44" y="-40" font-size="24">⭐</text>
+            <g transform="translate(0, 56)">
+              <rect x="-82" y="-22" width="164" height="44" rx="22" fill="#10B981" stroke="#FFFFFF" stroke-width="4"/>
+              <text x="0" y="7" text-anchor="middle" font-size="20" font-weight="800" fill="#FFFFFF">${putInClosetLabel}</text>
+            </g>
+          `
+          }
+        </g>
+      </g>
+    `
+        : ''
+    }
 
     <!-- ================= 2. CLOCK (שָׁעוֹן) ================= -->
     <g class="scene-item" data-id="clock" transform="translate(690, 138)">

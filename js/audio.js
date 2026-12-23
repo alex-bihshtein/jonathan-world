@@ -1,5 +1,5 @@
 // Bilingual Speech (Russian & Hebrew) + Real Recorded Animal & Home SFX Engine
-// Uses studio neural RU/HE voices + real recorded MP3 animal & household noises!
+// Anti-cutoff voice protection + calm audio throttling for 18-month-old toddlers
 
 const REAL_SFX_KEYS = new Set([
   // Farm animals
@@ -21,17 +21,17 @@ class SoundEngine {
     this.muted = false;
     this.silentCapture = false;
     this.lang = 'ru'; // 'ru' | 'he'
-    this.voices = [];
     this.speechTimer = null;
-    this.nativeEndCallback = null;
+    this.voiceProtected = false;
+    this.voiceProtectTimer = null;
 
-    // Dedicated real-SFX player (plays real animal & household MP3s!)
+    // Dedicated real-SFX player
     this.sfxPlayer = new Audio();
     this.sfxPlayer.preload = 'auto';
     this.sfxEndCallback = null;
     this.sfxFallbackTimer = null;
 
-    // Dedicated neural voice player
+    // Dedicated voice player
     this.voicePlayer = new Audio();
     this.voicePlayer.preload = 'auto';
     this.sequenceQueue = [];
@@ -50,21 +50,6 @@ class SoundEngine {
     this.voicePlayer.addEventListener('error', () => {
       this._advanceVoiceSequence();
     });
-
-    window.JW = window.JW || {};
-    window.JW.onNativeSpeechEnd = () => {
-      const cb = this.nativeEndCallback;
-      this.nativeEndCallback = null;
-      if (cb) cb();
-    };
-
-    if ('speechSynthesis' in window) {
-      const loadVoices = () => {
-        this.voices = window.speechSynthesis.getVoices() || [];
-      };
-      loadVoices();
-      window.speechSynthesis.onvoiceschanged = loadVoices;
-    }
   }
 
   ensureContext() {
@@ -82,22 +67,26 @@ class SoundEngine {
 
   setLanguage(lang) {
     this.lang = lang;
-    this.cancelSpeech();
+    this.cancelSpeech({ force: true });
   }
 
   setMuted(muted) {
     this.muted = muted;
     if (muted) {
-      this.cancelAll();
+      this.cancelAll({ force: true });
     }
   }
 
-  hasNativeMacSpeech() {
-    return Boolean(
-      window.webkit &&
-        window.webkit.messageHandlers &&
-        window.webkit.messageHandlers.nativeSpeech
-    );
+  isVoiceProtected() {
+    return this.voiceProtected;
+  }
+
+  _clearVoiceProtection() {
+    this.voiceProtected = false;
+    if (this.voiceProtectTimer) {
+      clearTimeout(this.voiceProtectTimer);
+      this.voiceProtectTimer = null;
+    }
   }
 
   _finishSfx() {
@@ -124,7 +113,9 @@ class SoundEngine {
     }
   }
 
-  cancelSpeech() {
+  cancelSpeech({ force = false } = {}) {
+    if (this.voiceProtected && !force) return;
+    this._clearVoiceProtection();
     if (this.speechTimer) {
       clearTimeout(this.speechTimer);
       this.speechTimer = null;
@@ -137,23 +128,16 @@ class SoundEngine {
         this.voicePlayer.currentTime = 0;
       } catch (_) {}
     }
-    this.nativeEndCallback = null;
-    if (this.hasNativeMacSpeech()) {
-      window.webkit.messageHandlers.nativeSpeech.postMessage({ action: 'stop' });
-      return;
-    }
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
   }
 
-  cancelAll() {
+  cancelAll({ force = false } = {}) {
     this.cancelSfx();
-    this.cancelSpeech();
+    this.cancelSpeech({ force });
   }
 
   _advanceVoiceSequence() {
     if (this.muted) {
+      this._clearVoiceProtection();
       this.sequenceQueue = [];
       this.sequenceEndCallback = null;
       return;
@@ -162,11 +146,14 @@ class SoundEngine {
       const nextKey = this.sequenceQueue.shift();
       this.speechTimer = setTimeout(() => {
         this._playSingleMp3(nextKey);
-      }, 130);
-    } else if (this.sequenceEndCallback) {
-      const cb = this.sequenceEndCallback;
-      this.sequenceEndCallback = null;
-      cb();
+      }, 150);
+    } else {
+      this._clearVoiceProtection();
+      if (this.sequenceEndCallback) {
+        const cb = this.sequenceEndCallback;
+        this.sequenceEndCallback = null;
+        cb();
+      }
     }
   }
 
@@ -183,17 +170,28 @@ class SoundEngine {
     }
   }
 
-  playVoiceClip(clipKey, { delay = 0, onEnd = null } = {}) {
-    this.playVoiceSequence([clipKey], { delay, onEnd });
+  playVoiceClip(clipKey, { delay = 0, onEnd = null, protect = false } = {}) {
+    this.playVoiceSequence([clipKey], { delay, onEnd, protect });
   }
 
-  playVoiceSequence(clipKeys, { delay = 0, onEnd = null } = {}) {
+  playVoiceSequence(clipKeys, { delay = 0, onEnd = null, protect = false } = {}) {
     if (this.muted || !clipKeys || !clipKeys.length) {
-      if (onEnd) setTimeout(onEnd, 300);
+      if (onEnd) setTimeout(onEnd, 250);
+      return;
+    }
+    // Never interrupt an active protected praise clip ("Well done, Jonathan!") unless explicitly forced
+    if (this.voiceProtected && !protect) {
       return;
     }
     this.ensureContext();
-    this.cancelSpeech();
+    this.cancelSpeech({ force: protect });
+
+    if (protect) {
+      this.voiceProtected = true;
+      this.voiceProtectTimer = setTimeout(() => {
+        this._clearVoiceProtection();
+      }, 6500);
+    }
 
     const [first, ...rest] = clipKeys;
     this.sequenceQueue = [...rest];
@@ -212,11 +210,9 @@ class SoundEngine {
     return REAL_SFX_KEYS.has(soundId);
   }
 
-  // Play real recorded MP3 sound effect (animals, dishwasher, closets, fridge, etc.)
-  // Calls onEnd cleanly when finished so voice narration never steps on the animal noise!
   playRealSfx(sfxKey, { onEnd = null } = {}) {
     if (this.muted) {
-      if (onEnd) setTimeout(onEnd, 150);
+      if (onEnd) setTimeout(onEnd, 120);
       return false;
     }
     if (!REAL_SFX_KEYS.has(sfxKey)) return false;
@@ -224,10 +220,14 @@ class SoundEngine {
     this.cancelSfx();
     this.sfxEndCallback = onEnd;
 
-    // Safety timeout in case audio element never fires ended
+    // Generous safety fallback that only triggers if playback actually stalled
     this.sfxFallbackTimer = setTimeout(() => {
-      this._finishSfx();
-    }, 2600);
+      if (this.sfxPlayer.paused || this.sfxPlayer.ended) {
+        this._finishSfx();
+      } else {
+        this.sfxFallbackTimer = setTimeout(() => this._finishSfx(), 1500);
+      }
+    }, 3200);
 
     this.sfxPlayer.src = `./audio/sfx/${sfxKey}.mp3`;
     this.sfxPlayer.volume = this.silentCapture ? 0.0 : 1.0;
@@ -240,14 +240,13 @@ class SoundEngine {
     return true;
   }
 
-  // Core oscillator helper (for playful UI chimes & household objects without MP3s)
   tone({
     freq = 440,
     endFreq = null,
     type = 'sine',
     start = 0,
     duration = 0.18,
-    gain = 0.22,
+    gain = 0.2,
     attack = 0.015,
   }) {
     const ctx = this.ensureContext();
@@ -275,7 +274,7 @@ class SoundEngine {
     osc.stop(t0 + duration + 0.02);
   }
 
-  noise({ start = 0, duration = 0.12, filterFreq = 1000, q = 2, gain = 0.14 }) {
+  noise({ start = 0, duration = 0.12, filterFreq = 1000, q = 2, gain = 0.12 }) {
     const ctx = this.ensureContext();
     if (!ctx || this.muted) return;
 
@@ -307,9 +306,10 @@ class SoundEngine {
     src.stop(t0 + duration);
   }
 
-  playPop() {
-    this.tone({ freq: 380, endFreq: 680, type: 'sine', duration: 0.09, gain: 0.18 });
-  }
+  // Keep UI navigation & clicking quiet and calm (no noisy click beeps!)
+  playPop() {}
+
+  playGentleNudge() {}
 
   playCelebration() {
     if (this.muted) return;
@@ -320,7 +320,7 @@ class SoundEngine {
         type: 'triangle',
         start: idx * 0.085,
         duration: 0.28,
-        gain: 0.2,
+        gain: 0.18,
       });
     });
   }
@@ -333,17 +333,12 @@ class SoundEngine {
         freq: f,
         type: 'sine',
         start: idx * 0.07,
-        duration: 0.26,
-        gain: 0.18,
+        duration: 0.24,
+        gain: 0.16,
       });
     });
   }
 
-  playGentleNudge() {
-    this.tone({ freq: 440, endFreq: 523.25, type: 'sine', duration: 0.14, gain: 0.12 });
-  }
-
-  // Play the best sound for any item — real MP3 recording first, crisp synth fallback otherwise
   playItemSound(soundId, { onEnd = null } = {}) {
     if (this.muted) {
       if (onEnd) setTimeout(onEnd, 120);
@@ -351,7 +346,6 @@ class SoundEngine {
     }
     this.ensureContext();
 
-    // Map logical item IDs to recorded SFX keys where helpful
     const sfxMap = {
       closet: 'closet_open',
       wardrobe: 'closet_open',
@@ -366,31 +360,26 @@ class SoundEngine {
       return;
     }
 
-    // Playful Web Audio sound effects for non-MP3 household props
     switch (soundId) {
       case 'lamp':
-        this.noise({ start: 0, duration: 0.03, filterFreq: 2400, gain: 0.18 });
-        this.tone({ freq: 523.25, type: 'sine', start: 0.04, duration: 0.3, gain: 0.15 });
-        this.tone({ freq: 659.25, type: 'sine', start: 0.08, duration: 0.3, gain: 0.15 });
-        this.tone({ freq: 783.99, type: 'sine', start: 0.12, duration: 0.32, gain: 0.15 });
+        this.noise({ start: 0, duration: 0.03, filterFreq: 2400, gain: 0.14 });
+        this.tone({ freq: 523.25, type: 'sine', start: 0.04, duration: 0.26, gain: 0.13 });
+        this.tone({ freq: 659.25, type: 'sine', start: 0.08, duration: 0.26, gain: 0.13 });
         break;
       case 'ball':
-        this.tone({ freq: 190, endFreq: 520, type: 'sine', start: 0, duration: 0.18, gain: 0.25 });
-        this.tone({ freq: 220, endFreq: 460, type: 'sine', start: 0.2, duration: 0.14, gain: 0.18 });
+        this.tone({ freq: 190, endFreq: 520, type: 'sine', start: 0, duration: 0.18, gain: 0.22 });
+        this.tone({ freq: 220, endFreq: 460, type: 'sine', start: 0.2, duration: 0.14, gain: 0.16 });
         break;
       case 'book':
-        this.noise({ start: 0, duration: 0.14, filterFreq: 1900, q: 1.2, gain: 0.12 });
-        this.tone({ freq: 659.25, type: 'triangle', start: 0.08, duration: 0.2, gain: 0.16 });
-        this.tone({ freq: 880, type: 'triangle', start: 0.16, duration: 0.25, gain: 0.16 });
+        this.noise({ start: 0, duration: 0.14, filterFreq: 1900, q: 1.2, gain: 0.11 });
         break;
       case 'clock':
-        this.tone({ freq: 900, endFreq: 700, type: 'triangle', start: 0, duration: 0.04, gain: 0.2 });
-        this.tone({ freq: 680, endFreq: 520, type: 'triangle', start: 0.16, duration: 0.04, gain: 0.2 });
-        this.tone({ freq: 1046.5, type: 'sine', start: 0.31, duration: 0.26, gain: 0.18 });
+        this.tone({ freq: 900, endFreq: 700, type: 'triangle', start: 0, duration: 0.04, gain: 0.18 });
+        this.tone({ freq: 680, endFreq: 520, type: 'triangle', start: 0.16, duration: 0.04, gain: 0.18 });
+        this.tone({ freq: 1046.5, type: 'sine', start: 0.31, duration: 0.24, gain: 0.15 });
         break;
       case 'chair':
-        this.noise({ start: 0, duration: 0.11, filterFreq: 500, gain: 0.12 });
-        this.tone({ freq: 260, endFreq: 340, type: 'sine', start: 0.02, duration: 0.16, gain: 0.2 });
+        this.noise({ start: 0, duration: 0.11, filterFreq: 500, gain: 0.1 });
         break;
       case 'phone':
         [0, 0.06, 0.12, 0.26, 0.32, 0.38].forEach((t, i) => {
@@ -399,39 +388,34 @@ class SoundEngine {
             type: 'sine',
             start: t,
             duration: 0.055,
-            gain: 0.17,
+            gain: 0.15,
           });
         });
         break;
       case 'bed':
-        [523.25, 659.25, 783.99, 659.25].forEach((f, i) => {
-          this.tone({ freq: f, type: 'sine', start: i * 0.09, duration: 0.22, gain: 0.15 });
-        });
-        break;
+        this.playRealSfx('bed_make', { onEnd });
+        return;
       case 'table':
-        this.tone({ freq: 293.66, endFreq: 240, type: 'triangle', start: 0, duration: 0.09, gain: 0.26 });
-        this.tone({ freq: 349.23, endFreq: 290, type: 'triangle', start: 0.13, duration: 0.1, gain: 0.26 });
+        this.tone({ freq: 293.66, endFreq: 240, type: 'triangle', start: 0, duration: 0.09, gain: 0.2 });
+        this.tone({ freq: 349.23, endFreq: 290, type: 'triangle', start: 0.13, duration: 0.1, gain: 0.2 });
         break;
       case 'cup':
-        this.tone({ freq: 420, endFreq: 780, type: 'sine', start: 0, duration: 0.08, gain: 0.2 });
-        this.tone({ freq: 520, endFreq: 960, type: 'sine', start: 0.11, duration: 0.09, gain: 0.2 });
-        this.tone({ freq: 620, endFreq: 1120, type: 'sine', start: 0.22, duration: 0.09, gain: 0.18 });
+        this.tone({ freq: 420, endFreq: 780, type: 'sine', start: 0, duration: 0.08, gain: 0.16 });
+        this.tone({ freq: 520, endFreq: 960, type: 'sine', start: 0.11, duration: 0.09, gain: 0.16 });
         break;
       case 'spoon':
-        this.tone({ freq: 1318.5, type: 'sine', start: 0, duration: 0.22, gain: 0.18 });
-        this.tone({ freq: 1567.98, type: 'sine', start: 0.14, duration: 0.26, gain: 0.18 });
+        this.tone({ freq: 1318.5, type: 'sine', start: 0, duration: 0.2, gain: 0.15 });
         break;
       case 'shoe':
-        this.tone({ freq: 250, endFreq: 180, type: 'triangle', start: 0, duration: 0.06, gain: 0.22 });
-        this.tone({ freq: 300, endFreq: 210, type: 'triangle', start: 0.14, duration: 0.06, gain: 0.22 });
-        this.tone({ freq: 350, endFreq: 250, type: 'triangle', start: 0.28, duration: 0.08, gain: 0.22 });
+        this.tone({ freq: 250, endFreq: 180, type: 'triangle', start: 0, duration: 0.06, gain: 0.18 });
+        this.tone({ freq: 300, endFreq: 210, type: 'triangle', start: 0.14, duration: 0.06, gain: 0.18 });
         break;
       default:
-        this.playPop();
+        break;
     }
 
     if (onEnd) {
-      setTimeout(onEnd, 260);
+      setTimeout(onEnd, 240);
     }
   }
 }
